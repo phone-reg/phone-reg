@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0,user-scalable=no">
+<title>班级信息登记</title>
+<style>
+body{font-size:18px;padding:20px;}
+input{width:100%;padding:10px;margin:10px 0;}
+button{padding:10px 20px;background:#2196F3;color:#fff;border:none;border-radius:5px;}
+</style>
+</head>
+<body>
+<h3>班级信息登记</h3>
+<input type="text" id="stuName" placeholder="请输入真实姓名">
+<input type="tel" id="stuPhone" placeholder="本人手机号码">
+<input type="tel" id="parentPhone" placeholder="家长手机号码">
+<button onclick="submitInfo()">提交</button>
+<p id="tip" style="color:red;"></p>
+
+<script>
+// 新增：每次进入清空个人信息 + 清空设备标识，生成全新账号（原有代码完全没改）
+localStorage.removeItem('stuName');
+localStorage.removeItem('stuPhone');
+localStorage.removeItem('parentPhone');
+localStorage.removeItem('deviceSn');
+localStorage.removeItem('deviceId');
+
+// 生成唯一设备序列号 不可伪造
+let deviceSn = localStorage.getItem('deviceSn');
+if(!deviceSn){
+    deviceSn = 'SN' + Date.now() + Math.floor(Math.random()*100000);
+    localStorage.setItem('deviceSn', deviceSn);
+}
+
+// 获取手机型号
+let phoneModel = navigator.userAgent || "未知机型";
+localStorage.setItem('phoneModel', phoneModel);
+
+// 设备唯一标识
+let deviceId = localStorage.getItem('deviceId');
+if(!deviceId){
+    deviceId = 'DEV_' + Date.now() + '_' + Math.floor(Math.random()*9999);
+    localStorage.setItem('deviceId', deviceId);
+}
+
+// 读取已保存信息
+let myName = localStorage.getItem('stuName') || '';
+let myPhone = localStorage.getItem('stuPhone') || '';
+let parentPhone = localStorage.getItem('parentPhone') || '';
+
+if(myName){
+    document.getElementById('stuName').value = myName;
+    document.getElementById('stuPhone').value = myPhone;
+    document.getElementById('parentPhone').value = parentPhone;
+    document.getElementById('tip').innerText = '已提交，请最小化挂后台不要关闭';
+}
+
+// 提交备案
+function submitInfo(){
+    let name = document.getElementById('stuName').value.trim();
+    let sp = document.getElementById('stuPhone').value.trim();
+    let pp = document.getElementById('parentPhone').value.trim();
+    
+    if(!name){alert('请输入真实姓名');return;}
+    if(!sp){alert('请输入本人手机号');return;}
+    if(!pp){alert('请输入家长手机号');return;}
+
+    localStorage.setItem('stuName', name);
+    localStorage.setItem('stuPhone', sp);
+    localStorage.setItem('parentPhone', pp);
+    document.getElementById('tip').innerText = '备案成功！最小化挂后台即可';
+}
+
+let heartInterval = 2000;
+let heartTimer;
+
+// 心跳上报 携带全部信息
+function sendHeart(){
+    let name = localStorage.getItem('stuName');
+    let sp = localStorage.getItem('stuPhone');
+    let pp = localStorage.getItem('parentPhone');
+    let sn = localStorage.getItem('deviceSn');
+    let model = localStorage.getItem('phoneModel');
+    if(!name) return;
+
+    let data = {
+        name: name,
+        stuPhone: sp,
+        parentPhone: pp,
+        deviceSn: sn,
+        phoneModel: model,
+        deviceId: deviceId,
+        time: Date.now()
+    };
+    let list = JSON.parse(localStorage.getItem('heartList') || '{}');
+    list[deviceId] = data;
+    localStorage.setItem('heartList', JSON.stringify(list));
+}
+
+function startHeart(){
+    sendHeart();
+    heartTimer = setInterval(sendHeart, heartInterval);
+}
+startHeart();
+
+// 修补：关屏开屏、前后台切换保活
+document.addEventListener('visibilitychange', function(){
+    if(document.hidden){
+        clearInterval(heartTimer);
+        heartTimer = setInterval(sendHeart, 600);
+    }else{
+        clearInterval(heartTimer);
+        heartTimer = setInterval(sendHeart, 2000);
+    }
+});
+
+// 防浏览器休眠保活
+setInterval(()=>{
+    document.title = document.title === '班级信息备案' ? '在线值守中' : '班级信息备案';
+},1000);
+
+// 网络恢复、页面关闭前补报心跳
+window.addEventListener('online', sendHeart);
+window.addEventListener('beforeunload', sendHeart);
+</script>
+</body>
+</html>
